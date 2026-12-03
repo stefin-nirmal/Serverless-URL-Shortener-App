@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LinkPulse — Serverless URL Shortener &amp; Click Analytics</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-enter {
+      animation: slideUp 0.2s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+  <!-- Subtle Ambient Header Gradient -->
+  <div class="pointer-events-none fixed inset-x-0 top-0 -z-10 h-80 bg-gradient-to-b from-indigo-950/50 via-slate-950/30 to-transparent"></div>
+
+  <!-- Navbar -->
+  <header class="border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md sticky top-0 z-30">
+    <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-4 sm:px-6">
+      <div class="flex items-center gap-3">
+        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 shadow-lg shadow-indigo-600/30">
+          <svg class="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight text-white">LinkPulse</h1>
+          <p class="text-xs text-slate-400">Serverless URL Shortener &amp; Analytics</p>
+        </div>
+      </div>
+
+      <!-- Dynamic Storage Mode Badge -->
+      <div id="modeBadge" class="inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-slate-300 transition-colors">
+        <span id="modeDot" class="h-2 w-2 rounded-full bg-slate-400"></span>
+        <span id="modeText">Detecting Storage...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10 space-y-8">
+    <!-- URL Shortener Card -->
+    <section class="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-xl shadow-black/20 sm:p-8">
+      <div class="mb-6">
+        <h2 class="text-xl font-semibold text-white sm:text-2xl">Shorten a Long URL</h2>
+        <p class="mt-1 text-sm text-slate-400">
+          Generate a compact shareable link with real-time HTTP 302 redirect tracking.
+        </p>
+      </div>
+
+      <form id="shortenForm" class="space-y-5" novalidate>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-12">
+          <!-- Target URL -->
+          <div class="md:col-span-7">
+            <label for="urlInput" class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Destination URL <span class="text-rose-400">*</span>
+            </label>
+            <input
+              id="urlInput"
+              name="url"
+              type="url"
+              required
+              placeholder="https://example.com/very/long/cloud-lab-resource"
+              class="w-full rounded-xl border border-slate-700 bg-slate-950/90 px-4 py-3 text-sm text-white placeholder-slate-500 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/25"
+            />
+          </div>
+
+          <!-- Optional Custom Alias -->
+          <div class="md:col-span-5">
+            <label for="aliasInput" class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Custom Alias <span class="font-normal normal-case text-slate-500">(optional)</span>
+            </label>
+            <div class="flex items-center overflow-hidden rounded-xl border border-slate-700 bg-slate-950/90 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/25">
+              <span id="hostPrefix" class="max-w-[130px] truncate border-r border-slate-800 bg-slate-900/80 px-3 py-3 text-xs font-mono text-slate-400">/</span>
+              <input
+                id="aliasInput"
+                name="alias"
+                type="text"
+                maxlength="32"
+                placeholder="lab-demo"
+                class="w-full bg-transparent px-3 py-3 text-sm text-white placeholder-slate-500 outline-none"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- Inline Error Alert -->
+        <div id="formError" class="hidden rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300" role="alert"></div>
+
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p class="text-xs text-slate-500">
+            Leave Custom Alias blank to auto-generate a unique 6-character code.
+          </p>
+          <button
+            id="submitBtn"
+            type="submit"
+            class="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition hover:bg-indigo-500 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <svg id="submitSpinner" class="hidden h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+            </svg>
+            <span id="submitBtnText">Shorten URL</span>
+          </button>
+        </div>
+      </form>
+
+      <!-- Result Banner -->
+      <div id="resultBox" class="mt-6 hidden rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 sm:p-5">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div class="min-w-0">
+            <p class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Short Link Ready</p>
+            <a
+              id="shortUrlAnchor"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="mt-1 block truncate text-base font-bold text-white underline decoration-emerald-400/50 underline-offset-4 hover:text-emerald-300 sm:text-lg"
+            ></a>
+            <p id="resultOriginalUrl" class="mt-1 truncate text-xs text-slate-400"></p>
+          </div>
+          <button
+            id="copyResultBtn"
+            type="button"
+            class="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500"
+          >
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            Copy Link
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Click Analytics Dashboard -->
+    <section class="space-y-5">
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 class="text-xl font-semibold text-white">Live Click Analytics</h2>
+          <p class="text-sm text-slate-400">
+            Tracks HTTP 302 redirects, total clicks, and latest access timestamps.
+          </p>
+        </div>
+        <button
+          id="refreshStatsBtn"
+          type="button"
+          class="inline-flex items-center justify-center gap-2 self-start rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800 sm:self-auto"
+        >
+          <svg id="refreshIcon" class="h-4 w-4 text-indigo-400 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          Refresh Stats
+        </button>
+      </div>
+
+      <!-- Summary Cards -->
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Links Created</span>
+            <span class="rounded-lg bg-indigo-500/15 p-2 text-indigo-400">
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+              </svg>
+            </span>
+          </div>
+          <p id="statTotalLinks" class="mt-3 text-3xl font-bold tracking-tight text-white">0</p>
+        </div>
+
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Clicks</span>
+            <span class="rounded-lg bg-emerald-500/15 p-2 text-emerald-400">
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122" />
+              </svg>
+            </span>
+          </div>
+          <p id="statTotalClicks" class="mt-3 text-3xl font-bold tracking-tight text-white">0</p>
+        </div>
+      </div>
+
+      <!-- Analytics Table -->
+      <div class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/70 shadow-xl shadow-black/20">
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-800 text-left text-sm">
+            <thead class="bg-slate-950/60 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <tr>
+                <th class="px-5 py-3.5">Short Link</th>
+                <th class="px-5 py-3.5">Original URL</th>
+                <th class="px-5 py-3.5 text-center">Clicks</th>
+                <th class="px-5 py-3.5">Last Clicked</th>
+              </tr>
+            </thead>
+            <tbody id="linksTableBody" class="divide-y divide-slate-800/80">
+              <tr>
+                <td colspan="4" class="px-5 py-10 text-center text-slate-500">
+                  Loading link analytics...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Notification -->
+  <div
+    id="toast"
+    class="pointer-events-none fixed bottom-5 right-5 z-50 hidden items-center gap-2.5 rounded-xl border border-emerald-500/40 bg-slate-900 px-4 py-3 text-sm font-medium text-emerald-300 shadow-2xl shadow-black/50"
+    role="status"
+    aria-live="polite"
+  >
+    <svg class="h-4 w-4 shrink-0 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+    </svg>
+    <span id="toastMessage">Copied to clipboard!</span>
+  </div>
+
+  <script>
+    const shortenForm = document.getElementById('shortenForm');
+    const urlInput = document.getElementById('urlInput');
+    const aliasInput = document.getElementById('aliasInput');
+    const hostPrefix = document.getElementById('hostPrefix');
+    const formError = document.getElementById('formError');
+    const submitBtn = document.getElementById('submitBtn');
+    const submitSpinner = document.getElementById('submitSpinner');
+    const submitBtnText = document.getElementById('submitBtnText');
+
+    const resultBox = document.getElementById('resultBox');
+    const shortUrlAnchor = document.getElementById('shortUrlAnchor');
+    const resultOriginalUrl = document.getElementById('resultOriginalUrl');
+    const copyResultBtn = document.getElementById('copyResultBtn');
+
+    const modeBadge = document.getElementById('modeBadge');
+    const modeDot = document.getElementById('modeDot');
+    const modeText = document.getElementById('modeText');
+
+    const statTotalLinks = document.getElementById('statTotalLinks');
+    const statTotalClicks = document.getElementById('statTotalClicks');
+    const linksTableBody = document.getElementById('linksTableBody');
+    const refreshStatsBtn = document.getElementById('refreshStatsBtn');
+    const refreshIcon = document.getElementById('refreshIcon');
+
+    const toast = document.getElementById('toast');
+    const toastMessage = document.getElementById('toastMessage');
+
+    let latestShortUrl = '';
+    let toastTimer = null;
+
+    hostPrefix.textContent = `${window.location.host}/`;
+
+    function showToast(message) {
+      toastMessage.textContent = message;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex', 'toast-enter');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex', 'toast-enter');
+      }, 2600);
+    }
+
+    async function copyToClipboard(text) {
+      if (!text) return;
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const temp = document.createElement('textarea');
+          temp.value = text;
+          temp.style.position = 'fixed';
+          temp.style.opacity = '0';
+          document.body.appendChild(temp);
+          temp.select();
+          document.execCommand('copy');
+          document.body.removeChild(temp);
+        }
+        showToast('Short link copied to clipboard!');
+      } catch (_err) {
+        showToast('Could not copy automatically — please copy manually.');
+      }
+    }
+
+    function updateStorageBadge(mode, modeLabel) {
+      modeText.textContent = modeLabel || 'Local Demo Mode';
+      if (mode === 'firestore') {
+        modeBadge.className =
+          'inline-flex items-center gap-2 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 transition-colors';
+        modeDot.className = 'h-2 w-2 rounded-full bg-emerald-400 animate-pulse';
+      } else {
+        modeBadge.className =
+          'inline-flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3.5 py-1.5 text-xs font-semibold text-amber-300 transition-colors';
+        modeDot.className = 'h-2 w-2 rounded-full bg-amber-400';
+      }
+    }
+
+    function formatTimestamp(isoString) {
+      if (!isoString) return 'Never';
+      const date = new Date(isoString);
+      if (Number.isNaN(date.getTime())) return 'Never';
+      return date.toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+    }
+
+    function setFormError(message) {
+      if (!message) {
+        formError.textContent = '';
+        formError.classList.add('hidden');
+        return;
+      }
+      formError.textContent = message;
+      formError.classList.remove('hidden');
+    }
+
+    function setSubmitting(isLoading) {
+      submitBtn.disabled = isLoading;
+      submitSpinner.classList.toggle('hidden', !isLoading);
+      submitBtnText.textContent = isLoading ? 'Shortening...' : 'Shorten URL';
+    }
+
+    function renderLinksTable(links) {
+      linksTableBody.innerHTML = '';
+
+      if (!links || links.length === 0) {
+        const emptyRow = document.createElement('tr');
+        const emptyCell = document.createElement('td');
+        emptyCell.colSpan = 4;
+        emptyCell.className = 'px-5 py-12 text-center text-slate-400';
+        emptyCell.textContent = 'No shortened links yet. Create your first link above!';
+        emptyRow.appendChild(emptyCell);
+        linksTableBody.appendChild(emptyRow);
+        return;
+      }
+
+      links.forEach((item) => {
+        const tr = document.createElement('tr');
+        tr.className = 'transition hover:bg-slate-800/40';
+
+        // 1. Short Link Cell
+        const tdShort = document.createElement('td');
+        tdShort.className = 'px-5 py-4 whitespace-nowrap';
+        const shortWrap = document.createElement('div');
+        shortWrap.className = 'flex items-center gap-2';
+
+        const shortAnchor = document.createElement('a');
+        shortAnchor.href = item.shortUrl;
+        shortAnchor.target = '_blank';
+        shortAnchor.rel = 'noopener noreferrer';
+        shortAnchor.className = 'font-mono text-sm font-semibold text-indigo-400 hover:text-indigo-300 hover:underline';
+        shortAnchor.textContent = `/${item.code}`;
+
+        const quickCopyBtn = document.createElement('button');
+        quickCopyBtn.type = 'button';
+        quickCopyBtn.title = `Copy ${item.shortUrl}`;
+        quickCopyBtn.className = 'rounded-md p-1 text-slate-400 transition hover:bg-slate-700 hover:text-white';
+        quickCopyBtn.innerHTML =
+          '<svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>';
+        quickCopyBtn.addEventListener('click', () => copyToClipboard(item.shortUrl));
+
+        shortWrap.appendChild(shortAnchor);
+        shortWrap.appendChild(quickCopyBtn);
+        tdShort.appendChild(shortWrap);
+
+        // 2. Original URL Cell
+        const tdOriginal = document.createElement('td');
+        tdOriginal.className = 'px-5 py-4 max-w-xs sm:max-w-sm';
+        const origAnchor = document.createElement('a');
+        origAnchor.href = item.originalUrl;
+        origAnchor.target = '_blank';
+        origAnchor.rel = 'noopener noreferrer';
+        origAnchor.title = item.originalUrl;
+        origAnchor.className = 'block truncate text-slate-300 hover:text-white hover:underline';
+        origAnchor.textContent = item.originalUrl;
+        tdOriginal.appendChild(origAnchor);
+
+        // 3. Clicks Cell
+        const tdClicks = document.createElement('td');
+        tdClicks.className = 'px-5 py-4 text-center whitespace-nowrap';
+        const clickBadge = document.createElement('span');
+        clickBadge.className =
+          'inline-flex min-w-[2.25rem] items-center justify-center rounded-full bg-slate-800 px-2.5 py-1 text-xs font-bold text-emerald-400 border border-slate-700';
+        clickBadge.textContent = String(item.clicks || 0);
+        tdClicks.appendChild(clickBadge);
+
+        // 4. Last Clicked Cell
+        const tdLast = document.createElement('td');
+        tdLast.className = 'px-5 py-4 whitespace-nowrap text-slate-400 text-xs';
+        const timeText = document.createElement('div');
+        timeText.textContent = formatTimestamp(item.lastClickedAt);
+        tdLast.appendChild(timeText);
+
+        if (item.userAgent) {
+          const uaText = document.createElement('div');
+          uaText.className = 'mt-0.5 max-w-[200px] truncate text-[11px] text-slate-500';
+          uaText.title = item.userAgent;
+          uaText.textContent = item.userAgent;
+          tdLast.appendChild(uaText);
+        }
+
+        tr.appendChild(tdShort);
+        tr.appendChild(tdOriginal);
+        tr.appendChild(tdClicks);
+        tr.appendChild(tdLast);
+        linksTableBody.appendChild(tr);
+      });
+    }
+
+    async function loadStats() {
+      refreshIcon.classList.add('animate-spin');
+      try {
+        const res = await fetch('/api/stats', { cache: 'no-store' });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to load analytics.');
+        }
+
+        updateStorageBadge(data.mode, data.modeLabel);
+        statTotalLinks.textContent = String(data.summary?.totalLinks ?? 0);
+        statTotalClicks.textContent = String(data.summary?.totalClicks ?? 0);
+        renderLinksTable(data.links || []);
+      } catch (err) {
+        linksTableBody.innerHTML = '';
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 4;
+        cell.className = 'px-5 py-8 text-center text-rose-400';
+        cell.textContent = err.message || 'Unable to load analytics.';
+        row.appendChild(cell);
+        linksTableBody.appendChild(row);
+      } finally {
+        refreshIcon.classList.remove('animate-spin');
+      }
+    }
+
+    shortenForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      setFormError('');
+
+      const url = urlInput.value.trim();
+      const alias = aliasInput.value.trim();
+
+      if (!/^https?:\/\//i.test(url)) {
+        setFormError('Target URL must start with http:// or https://');
+        urlInput.focus();
+        return;
+      }
+
+      setSubmitting(true);
+      try {
+        const res = await fetch('/api/shorten', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url, alias }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          setFormError(data.error || 'Could not shorten this URL.');
+          return;
+        }
+
+        updateStorageBadge(data.mode, data.modeLabel);
+
+        latestShortUrl = data.shortUrl;
+        shortUrlAnchor.href = data.shortUrl;
+        shortUrlAnchor.textContent = data.shortUrl;
+        resultOriginalUrl.textContent = `Redirects to: ${data.originalUrl}`;
+        resultBox.classList.remove('hidden');
+
+        urlInput.value = '';
+        aliasInput.value = '';
+
+        await loadStats();
+      } catch (_err) {
+        setFormError('Network error while contacting the serverless API.');
+      } finally {
+        setSubmitting(false);
+      }
+    });
+
+    copyResultBtn.addEventListener('click', () => copyToClipboard(latestShortUrl));
+    refreshStatsBtn.addEventListener('click', loadStats);
+
+    // Auto-refresh when returning from testing a short link in another tab
+    window.addEventListener('focus', loadStats);
+
+    // Initial load
+    loadStats();
+  </script>
+</body>
+</html>
